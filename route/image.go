@@ -95,6 +95,16 @@ func getImage(app *engine.Engine, typ imageType) gin.HandlerFunc {
 				query.Ratio = ratio
 			}
 			img, err = app.GetImageByURL(provider, query.URL, query.Ratio, query.Position, query.Auto)
+			if err != nil && !isActorProvider {
+				switch typ {
+				case primaryImageType:
+					img, err = app.GetMoviePrimaryImage(uri.AsProviderID(), query.Ratio, query.Position)
+				case thumbImageType:
+					img, err = app.GetMovieThumbImage(uri.AsProviderID())
+				case backdropImageType:
+					img, err = app.GetMovieBackdropImage(uri.AsProviderID())
+				}
+			}
 		} else if isActorProvider /* actor */ {
 			switch typ {
 			case primaryImageType:

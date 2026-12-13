@@ -30,7 +30,7 @@ var (
 
 const (
 	Name     = "FC2DB"
-	Priority = 1000 - 3
+	Priority = 1000 - 2
 )
 
 const (

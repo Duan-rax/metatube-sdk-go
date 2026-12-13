@@ -2,8 +2,11 @@ package fc2ppvdb
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/gocolly/colly/v2"
 	"golang.org/x/text/language"
@@ -22,7 +25,7 @@ var (
 
 const (
 	Name     = "FC2PPVDB"
-	Priority = 1000 - 2
+	Priority = 1000 - 3
 )
 
 const (
@@ -116,7 +119,9 @@ func (fc2ppvdb *FC2PPVDB) GetMovieInfoByID(id string) (*model.MovieInfo, error) 
 		if image, err := url.Parse(strings.TrimSpace(article.ImageURL)); err == nil && image.String() != "" {
 			resolved := e.Request.URL.ResolveReference(image)
 			if (resolved.Scheme == "https" || resolved.Scheme == "http") && resolved.Host != "" && resolved.User == nil {
-				cover = resolved.String()
+				if probeCoverURL(resolved) {
+					cover = resolved.String()
+				}
 			}
 		}
 		info = &model.MovieInfo{
@@ -155,4 +160,30 @@ func (fc2ppvdb *FC2PPVDB) GetMovieInfoByID(id string) (*model.MovieInfo, error) 
 
 func init() {
 	provider.Register(Name, New)
+}
+
+var coverProbeClient = &http.Client{Timeout: 6 * time.Second}
+
+func probeCoverURL(u *url.URL) bool {
+	if u == nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	// Only probe FC2 official CDN hotlinks, which 404 after seller takedowns.
+	if host != "fc2.com" && !strings.HasSuffix(host, ".fc2.com") {
+		return true
+	}
+	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+	req.Header.Set("Range", "bytes=0-0")
+	resp, err := coverProbeClient.Do(req)
+	if err != nil {
+		return false
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	return resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusPartialContent
 }
